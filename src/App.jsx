@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import Swal from 'sweetalert2';
-import { db, auth, isFirebaseConfigured } from './firebase';
+import { db, auth, isFirebaseConfigured, fetchProductsCollection } from './firebase';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { collection, getDocs, doc, setDoc, increment, updateDoc, addDoc, serverTimestamp, query, where } from 'firebase/firestore';
 import {
@@ -10,6 +10,12 @@ import {
   openContactMailto
 } from './emailService';
 import AdminPage from './AdminPage';
+import PagePreloader from './PagePreloader';
+import {
+  preloadAllSiteResources,
+  getResolvedImageSrc,
+  isGoogleDriveViewerUrl
+} from './resourcePreloader';
 import { 
   ShoppingCart, 
   ShoppingBag, 
@@ -54,6 +60,24 @@ const WhatsAppIcon = ({ size = 24 }) => (
     <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/>
   </svg>
 );
+
+const handleCatalogImageError = (rawUrl) => (e) => {
+  const el = e.currentTarget;
+  if (
+    el.dataset.fallbackStage !== 'raw' &&
+    typeof rawUrl === 'string' &&
+    rawUrl.trim() !== '' &&
+    !isGoogleDriveViewerUrl(rawUrl) &&
+    el.src !== rawUrl.trim()
+  ) {
+    el.dataset.fallbackStage = 'raw';
+    el.src = rawUrl.trim();
+    return;
+  }
+  el.onerror = null;
+  el.dataset.fallbackStage = 'icon';
+  el.src = '/favicon.png';
+};
 
 // ─── Dark Mode Hook ────────────────────────────────────────────────────────────
 function useDarkMode() {
@@ -373,6 +397,9 @@ function WholesaleModal({ onClose, onSuccess }) {
 
 // ─── Main App ──────────────────────────────────────────────────────────────────
 function App() {
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith('/gestion-interna');
+
   const [isDark, setIsDark] = useDarkMode();
   const [products, setProducts] = useState([]);
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
@@ -385,6 +412,18 @@ function App() {
       return [];
     }
   });
+
+  const heroVideoRef = useRef(null);
+  const preloadPromiseRef = useRef(null);
+  const hasCompletedPreloadRef = useRef(false);
+  const progressHandlerRef = useRef(null);
+  const initialCartImagesRef = useRef(cart.map((i) => i?.product?.image).filter(Boolean));
+
+  const [showPreloader, setShowPreloader] = useState(() => !window.location.pathname.startsWith('/gestion-interna'));
+  const [isPreloaderExiting, setIsPreloaderExiting] = useState(false);
+  const [preloadProgress, setPreloadProgress] = useState(10);
+  const [preloadStatus, setPreloadStatus] = useState('Preparando catálogo y recursos...');
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('todos');
   const [sortBy, setSortBy] = useState('popular');
@@ -419,43 +458,83 @@ function App() {
   const [activeSection, setActiveSection] = useState('home');
 
   // ─── Firebase Fetch ──────────────────────────────────────────────────────────
-  const fetchProductsFromFirebase = async () => {
-    if (!isFirebaseConfigured || !db) return;
+  const fetchProductsFromFirebase = useCallback(async () => {
+    if (!isFirebaseConfigured) return [];
     setIsLoadingProducts(true);
     try {
-      const querySnapshot = await getDocs(collection(db, 'productos'));
-      const loadedProducts = [];
-      querySnapshot.forEach((doc) => {
-        loadedProducts.push({ id: doc.id, ...doc.data() });
-      });
+      const loadedProducts = await fetchProductsCollection();
       if (loadedProducts.length > 0) {
         setProducts(loadedProducts);
       }
+      return loadedProducts;
     } catch (error) {
       console.error('Error fetching products from Firestore:', error);
+      return [];
     } finally {
       setIsLoadingProducts(false);
     }
-  };
+  }, []);
 
   // ─── Effects ────────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (isFirebaseConfigured) {
-      fetchProductsFromFirebase();
-      if (!sessionStorage.getItem('hf_visited')) {
-        const trackVisitor = async () => {
-          try {
-            const visitorRef = doc(db, 'analytics', 'visitors');
-            await setDoc(visitorRef, { count: increment(1) }, { merge: true });
-            sessionStorage.setItem('hf_visited', 'true');
-          } catch (e) {
-            console.error('Error tracking visitor', e);
-          }
-        };
-        trackVisitor();
-      }
+    if (isFirebaseConfigured && db && !isAdminRoute && !sessionStorage.getItem('hf_visited')) {
+      const trackVisitor = async () => {
+        try {
+          const visitorRef = doc(db, 'analytics', 'visitors');
+          await setDoc(visitorRef, { count: increment(1) }, { merge: true });
+          sessionStorage.setItem('hf_visited', 'true');
+        } catch (e) {
+          console.error('Error tracking visitor', e);
+        }
+      };
+      trackVisitor();
     }
-  }, []);
+  }, [isAdminRoute]);
+
+  useEffect(() => {
+    if (isAdminRoute || hasCompletedPreloadRef.current) return;
+
+    let active = true;
+    let exitTimer = null;
+
+    setShowPreloader(true);
+    setIsPreloaderExiting(false);
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    progressHandlerRef.current = ({ progress, statusText }) => {
+      if (!active) return;
+      setPreloadProgress((prev) => Math.max(prev, progress));
+      if (statusText) setPreloadStatus(statusText);
+    };
+
+    if (!preloadPromiseRef.current) {
+      preloadPromiseRef.current = preloadAllSiteResources({
+        fetchProducts: fetchProductsFromFirebase,
+        getVideoElement: () => heroVideoRef.current,
+        getCatalogImages: () => document.querySelectorAll('.product-image'),
+        extraImageUrls: initialCartImagesRef.current,
+        onProgress: (info) => progressHandlerRef.current?.(info)
+      });
+    }
+
+    preloadPromiseRef.current.then(() => {
+      if (!active) return;
+      hasCompletedPreloadRef.current = true;
+      document.body.style.overflow = prevOverflow;
+      setIsPreloaderExiting(true);
+      exitTimer = setTimeout(() => {
+        if (active) setShowPreloader(false);
+      }, 480);
+    });
+
+    return () => {
+      active = false;
+      if (exitTimer) clearTimeout(exitTimer);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isAdminRoute, fetchProductsFromFirebase]);
 
   useEffect(() => {
     const sections = ['home', 'productos', 'nosotros', 'contacto'];
@@ -764,7 +843,15 @@ function App() {
     <Routes>
       <Route path="/gestion-interna" element={<AdminPage />} />
       <Route path="*" element={
-        <div className="app-container">
+        <>
+          {showPreloader && (
+            <PagePreloader
+              progress={preloadProgress}
+              statusText={preloadStatus}
+              isExiting={isPreloaderExiting}
+            />
+          )}
+          <div className="app-container">
           {/* Decorative Bubbles */}
           <div className="bubbles-decorator">
             <div className="bubble" style={{ left: '5%', width: '30px', height: '30px', animationDelay: '0s', bottom: '10%' }}></div>
@@ -876,8 +963,9 @@ function App() {
               <div className="hero-image-wrapper">
                 <div className="hero-image-card">
                   <video
+                    ref={heroVideoRef}
                     src="/3B2E5F33-7FAE-4F7D-BEDB-81F4CD501453.mov"
-                    autoPlay muted loop playsInline
+                    autoPlay muted loop playsInline preload="auto"
                     style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }}
                     aria-hidden="true"
                   />
@@ -1002,13 +1090,15 @@ function App() {
 
                         <div className="product-image-container">
                           <img
-                            src={product.image}
+                            src={getResolvedImageSrc(product.image)}
                             className="product-image"
                             alt={`${product.name} - ${product.volume}`}
                             style={{ opacity: (product.stock || 0) <= 0 ? 0.5 : 1 }}
-                            loading="lazy"
+                            loading="eager"
+                            decoding="sync"
                             width="270"
                             height="200"
+                            onError={handleCatalogImageError(product.image)}
                           />
                         </div>
 
@@ -1262,7 +1352,14 @@ function App() {
                     <div className="cart-items-list">
                       {cart.map((item) => (
                         <div className="cart-item" key={item.product.id}>
-                          <img src={item.product.image} className="cart-item-img" alt={item.product.name} loading="lazy" />
+                          <img
+                            src={getResolvedImageSrc(item.product.image)}
+                            className="cart-item-img"
+                            alt={item.product.name}
+                            loading="eager"
+                            decoding="async"
+                            onError={handleCatalogImageError(item.product.image)}
+                          />
                           <div className="cart-item-details">
                             <h4 className="cart-item-title">{item.product.name}</h4>
                             <span className="cart-item-volume">{item.product.volume}</span>
@@ -1339,7 +1436,12 @@ function App() {
                 </button>
                 <div className="product-detail-layout">
                   <div className="detail-img-container">
-                    <img src={selectedProduct.image} className="detail-img" alt={`${selectedProduct.name} - ${selectedProduct.volume}`} />
+                    <img
+                      src={getResolvedImageSrc(selectedProduct.image)}
+                      className="detail-img"
+                      alt={`${selectedProduct.name} - ${selectedProduct.volume}`}
+                      onError={handleCatalogImageError(selectedProduct.image)}
+                    />
                   </div>
                   <div className="detail-info">
                     <span className="product-category-text" style={{ fontSize: '13px' }}>{selectedProduct.category}</span>
@@ -1455,6 +1557,7 @@ function App() {
             <WholesaleModal onClose={() => setIsWholesaleOpen(false)} onSuccess={handleWholesaleSuccess} />
           )}
         </div>
+        </>
       } />
     </Routes>
   );

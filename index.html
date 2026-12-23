@@ -36,10 +36,14 @@
     <meta name="theme-color" content="#063e7d" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#090d16" media="(prefers-color-scheme: dark)" />
 
-    <!-- Preload critical fonts -->
+    <!-- Preload critical assets & fonts -->
+    <link rel="preload" as="image" href="/favicon.png" />
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://wsrv.nl" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
 
     <!-- Structured Data: Local Business -->
     <script type="application/ld+json">
@@ -106,9 +110,194 @@
         } catch(e) {}
       })();
     </script>
+
+    <!-- Critical preloader shell styles (renders at 0ms before CSS/JS bundles load) -->
+    <style id="hf-boot-styles">
+      :root {
+        --primary: #063e7d;
+        --secondary-light: #22c55e;
+        --accent: #0ea5e9;
+        --accent-light: #38bdf8;
+        --bg-main: #f8fafc;
+        --bg-card: #ffffff;
+        --border-color: #e2e8f0;
+        --text-muted: #64748b;
+        --radius-lg: 20px;
+        --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03);
+        --shadow-lg: 0 10px 15px -3px rgba(6, 62, 125, 0.1), 0 4px 6px -4px rgba(6, 62, 125, 0.05);
+        --font-heading: 'Outfit', 'Inter', sans-serif;
+        --font-body: 'Inter', sans-serif;
+      }
+      html.dark {
+        --bg-main: #090d16;
+        --bg-card: #111827;
+        --border-color: #1f2937;
+        --text-muted: #94a3b8;
+        --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.3), 0 2px 4px -1px rgba(0,0,0,0.2);
+        --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.5), 0 4px 6px -4px rgba(0,0,0,0.3);
+      }
+      body {
+        margin: 0;
+        font-family: var(--font-body);
+        background-color: var(--bg-main);
+      }
+      .hf-preloader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        box-sizing: border-box;
+        background-color: var(--bg-main);
+        background-image: radial-gradient(circle at 15% 20%, rgba(6, 62, 125, 0.08) 0%, rgba(14, 165, 233, 0.06) 90%);
+      }
+      html.dark .hf-preloader {
+        background-image: radial-gradient(circle at 15% 20%, rgba(6, 62, 125, 0.22) 0%, rgba(14, 165, 233, 0.1) 90%);
+      }
+      .hf-preloader-card {
+        max-width: 380px;
+        width: 100%;
+        box-sizing: border-box;
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        padding: 36px 32px;
+        box-shadow: var(--shadow-lg);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 16px;
+        position: relative;
+        z-index: 2;
+      }
+      .hf-preloader-logo-wrap {
+        width: 96px;
+        height: 96px;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .hf-preloader-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        border: 3px solid rgba(14, 165, 233, 0.16);
+        border-top-color: var(--primary);
+        border-right-color: var(--accent);
+        animation: hf-preloader-spin 1s linear infinite;
+      }
+      html.dark .hf-preloader-ring {
+        border-color: rgba(56, 189, 248, 0.18);
+        border-top-color: var(--accent);
+        border-right-color: var(--secondary-light);
+      }
+      .hf-preloader-logo {
+        width: 76px;
+        height: 76px;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+        background: linear-gradient(135deg, var(--primary), var(--accent));
+        box-shadow: var(--shadow-md);
+      }
+      .hf-preloader-brand {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+      .hf-preloader-title {
+        font-family: var(--font-heading);
+        font-size: 24px;
+        font-weight: 800;
+        line-height: 1.1;
+        background: linear-gradient(135deg, var(--primary), var(--accent));
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      html.dark .hf-preloader-title {
+        background: linear-gradient(135deg, var(--accent-light), #ffffff);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      .hf-preloader-slogan {
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--text-muted);
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+      }
+      .hf-preloader-status {
+        font-size: 13.5px;
+        color: var(--text-muted);
+        min-height: 21px;
+        margin: 0;
+      }
+      .hf-preloader-progress-row {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .hf-preloader-bar-track {
+        height: 8px;
+        border-radius: 999px;
+        background: var(--bg-main);
+        border: 1px solid var(--border-color);
+        overflow: hidden;
+        flex: 1;
+      }
+      .hf-preloader-bar-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--primary), var(--accent), var(--secondary-light));
+      }
+      .hf-preloader-percent {
+        font-family: var(--font-heading);
+        font-weight: 700;
+        font-size: 13px;
+        color: var(--primary);
+        min-width: 40px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      html.dark .hf-preloader-percent {
+        color: var(--accent-light);
+      }
+      @keyframes hf-preloader-spin {
+        to { transform: rotate(360deg); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .hf-preloader-ring { animation: none; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="hf-preloader" role="status" aria-live="polite" aria-busy="true" aria-label="Cargando HF Química">
+        <div class="hf-preloader-card">
+          <div class="hf-preloader-logo-wrap">
+            <span class="hf-preloader-ring" aria-hidden="true"></span>
+            <img src="/favicon.png" alt="HF Química" class="hf-preloader-logo" width="76" height="76" />
+          </div>
+          <div class="hf-preloader-brand">
+            <span class="hf-preloader-title">HF Química</span>
+            <span class="hf-preloader-slogan">Limpieza &amp; Calidad</span>
+          </div>
+          <p class="hf-preloader-status">Preparando catálogo y recursos...</p>
+          <div class="hf-preloader-progress-row">
+            <div class="hf-preloader-bar-track" role="progressbar" aria-valuenow="10" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso de carga">
+              <div class="hf-preloader-bar-fill" style="width: 10%"></div>
+            </div>
+            <span class="hf-preloader-percent">10%</span>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

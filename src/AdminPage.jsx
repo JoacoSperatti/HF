@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
-import { db, storage, isFirebaseConfigured } from './firebase';
+import { db, storage, isFirebaseConfigured, firebaseConfig } from './firebase';
 import {
   collection,
   getDocs,
@@ -289,7 +289,7 @@ export default function AdminPage() {
 
   /** Crea un usuario en Firebase Auth via REST API y devuelve el localId o lanza error */
   const createFirebaseAuthUser = async (email, password) => {
-    const apiKey = import.meta.env.VITE_FIREBASE_API_KEY;
+    const apiKey = firebaseConfig.apiKey;
     const url = `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${apiKey}`;
     const res = await fetch(url, {
       method: 'POST',
